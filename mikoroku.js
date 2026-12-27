@@ -1,5 +1,5 @@
-// ID: ext_mikoroku
-// NAME: MikoRoku
+// ID: ext_mikoroku5
+// NAME: MikoRoku5
 // TYPE: comic
 // VERSION: 1.0.1
 // COLOR: #7C3AED
