@@ -1,7 +1,7 @@
 // ID: ext_bacakomik
-// NAME: BacaKomik
+// NAME: BacaKomik (ID)
 // TYPE: comic
-// VERSION: 1.0.0
+// VERSION: 1.0.1
 // COLOR: #E11D48
 // ICON: https://www.google.com/s2/favicons?domain=bacakomik.cx&sz=64
 // REFERER: https://bacakomik.cx/
@@ -44,14 +44,8 @@ function parseList(html) {
     const ep = cleanText((chunk.match(/class="epxs"[^>]*>([\s\S]*?)<\/div>/i) || [])[1]);
     const rating = cleanText((chunk.match(/class="numscore"[^>]*>([\s\S]*?)<\/div>/i) || [])[1]);
     if (!title) continue;
-    out.push({
-      id: href,
-      title: title,
-      cover_url: cover,
-      latest_chapter: ep,
-      rating: rating || '-',
-      views: '-'
-    });
+    out.push({ id: href, title: title, cover_url: cover,
+      latest_chapter: ep, rating: rating || '-', views: '-' });
   }
   return out;
 }
@@ -62,21 +56,33 @@ var KonmikExtension = {
     let url;
     if (query && query.trim()) {
       url = `${BASE}/page/${p}/?s=${encodeURIComponent(query.trim())}`;
-    } else if (filters && filters.sort === 'popular') {
-      url = `${BASE}/komik/?order=popular&page=${p}`;
     } else {
       url = p > 1 ? `${BASE}/page/${p}/` : `${BASE}/`;
     }
-    const html = await fetchHtml(url);
-    return { manga_list: parseList(html) };
+    let html;
+    try {
+      html = await fetchHtml(url);
+    } catch (e) {
+      return { manga_list: [{ id: 'debug', title: 'ERR ' + e.message,
+        cover_url: '', latest_chapter: url, rating: '-', views: '-' }] };
+    }
+    const list = parseList(html);
+    if (list.length) return { manga_list: list };
+    const hrefs = [...new Set((html.match(/href="([^"]+)"/g) || [])
+      .map(h => h.slice(6, -1)))].slice(0, 8).join(' | ');
+    return { manga_list: [{
+      id: 'debug',
+      title: `DEBUG len=${html.length} bsx=${(html.match(/bsx/g) || []).length}`,
+      cover_url: '',
+      latest_chapter: cleanText(html.slice(0, 300)),
+      rating: '-', views: hrefs
+    }] };
   },
 
   async getDetail(id) {
-    return {
-      title: '', cover_url: '', description: 'Tahap 2 belum dibuat',
+    return { title: '', cover_url: '', description: 'Tahap 2 belum dibuat',
       author: '-', artist: '-', rating: '-', views: '-',
-      genres: [], chapters: []
-    };
+      genres: [], chapters: [] };
   },
 
   async getChapterImages(endpoint) {
