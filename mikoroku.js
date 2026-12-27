@@ -53,12 +53,20 @@ async function enrich(slug) {
     const data = extractBalanced(html, 'initialManga', '{') || {};
     if (data.title) item.title = data.title;
     item.cover_url = data.img || data.cover || data.thumbnail || '';
+    if (!item.cover_url) {
+      const m = html.replace(/\\\//g, '/')
+        .match(/"img"\s*:\s*"(https?:[^"]+)"/);
+      if (m) item.cover_url = m[1];
+    }
     if (data.rating) item.rating = String(data.rating);
     const chapters = extractBalanced(html, 'initialChapters', '[') || [];
     if (chapters.length && chapters[0].num != null) {
       item.latest_chapter = `Ch. ${chapters[0].num}`;
     }
-  } catch (e) {}
+    if (!item.cover_url) item.latest_chapter = 'NOCOVER len=' + html.length;
+  } catch (e) {
+    item.latest_chapter = 'ERR ' + e.message;
+  }
   return item;
 }
 
@@ -74,8 +82,9 @@ var KonmikExtension = {
         slugs = slugs.filter(s => s.includes(q));
       }
       const slice = slugs.slice((p - 1) * 24, p * 24);
-      return { manga_list: await Promise.all(slice.map(enrich)) };
-    } catch (e) {
+            const out = [];
+      for (const slug of slice) out.push(await enrich(slug));
+      return { manga_list: out };
       return { manga_list: [{ id: 'debug', title: 'ERR ' + e.message,
         cover_url: '', latest_chapter: '', rating: '-', views: '-' }] };
     }
