@@ -83,12 +83,20 @@ var KonmikExtension = {
     }
   },
 
-  async getDetail(id) {
-    return { title: '', cover_url: '', description: 'Tahap 2 belum dibuat',
-      author: '-', artist: '-', rating: '-', views: '-',
-      genres: [], chapters: [] };
+    async getList(page = 1, query = '', filters = {}) {
+    const html = await fetchHtml(`${BASE}/`);
+    const vars = [...new Set(html.match(/initial[A-Za-z]+/g) || [])];
+    const imgs = [...new Set((html.replace(/\\\//g, '/')
+      .match(/https?:\/\/[^"'\s<>\\]+\.(?:jpg|jpeg|png|webp)/gi) || []))].slice(0, 10);
+    return { manga_list: [
+      { id: 'debug', title: `DEBUG len=${html.length}`, cover_url: '',
+        latest_chapter: '', rating: '-', views: '-' },
+      ...vars.map(v => ({ id: 'debug', title: 'VAR: ' + v, cover_url: '',
+        latest_chapter: '', rating: '-', views: '-' })),
+      ...imgs.map(u => ({ id: 'debug', title: u, cover_url: u,
+        latest_chapter: '', rating: '-', views: '-' }))
+    ] };
   },
-
   async getChapterImages(endpoint) {
     return [];
   }
