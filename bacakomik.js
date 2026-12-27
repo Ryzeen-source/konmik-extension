@@ -66,18 +66,21 @@ var KonmikExtension = {
       return { manga_list: [{ id: 'debug', title: 'ERR ' + e.message,
         cover_url: '', latest_chapter: url, rating: '-', views: '-' }] };
     }
-    const list = parseList(html);
+        const list = parseList(html);
     if (list.length) return { manga_list: list };
     const hrefs = [...new Set((html.match(/href="([^"]+)"/g) || [])
-      .map(h => h.slice(6, -1)))].slice(0, 8).join(' | ');
-    return { manga_list: [{
-      id: 'debug',
-      title: `DEBUG len=${html.length} bsx=${(html.match(/bsx/g) || []).length}`,
-      cover_url: '',
-      latest_chapter: cleanText(html.slice(0, 300)),
-      rating: '-', views: hrefs
-    }] };
-  },
+      .map(h => h.slice(6, -1)))];
+    const komik = hrefs.filter(h => h.includes('komik')).slice(0, 12);
+    const classes = [...new Set((html.match(/class="([^"]+)"/g) || [])
+      .map(c => c.slice(7, -1)))].slice(0, 12);
+    return { manga_list: [
+      { id: 'debug', title: `DEBUG len=${html.length} href=${hrefs.length}`,
+        cover_url: '', latest_chapter: '', rating: '-', views: '-' },
+      ...komik.map(h => ({ id: h, title: h, cover_url: '',
+        latest_chapter: '', rating: '-', views: '-' })),
+      ...classes.map(c => ({ id: 'debug', title: 'CLASS: ' + c, cover_url: '',
+        latest_chapter: '', rating: '-', views: '-' }))
+    ] };
 
   async getDetail(id) {
     return { title: '', cover_url: '', description: 'Tahap 2 belum dibuat',
