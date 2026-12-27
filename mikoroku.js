@@ -63,9 +63,9 @@ async function enrich(slug) {
     if (chapters.length && chapters[0].num != null) {
       item.latest_chapter = `Ch. ${chapters[0].num}`;
     }
-    if (!item.cover_url) item.latest_chapter = 'NOCOVER len=' + html.length;
+        if (!item.cover_url) item.title += ' [NOCOVER len=' + html.length + ']';
   } catch (e) {
-    item.latest_chapter = 'ERR ' + e.message;
+    item.title += ' [ERR ' + e.message + ']';
   }
   return item;
 }
