@@ -71,7 +71,7 @@ async function enrich(slug) {
 }
 
 var KonmikExtension = {
-  async getList(page = 1, query = '', filters = {}) {
+    async getList(page = 1, query = '', filters = {}) {
     const p = page || 1;
     try {
       const xml = await fetchHtml(`${BASE}/sitemap.xml`);
@@ -82,9 +82,10 @@ var KonmikExtension = {
         slugs = slugs.filter(s => s.includes(q));
       }
       const slice = slugs.slice((p - 1) * 24, p * 24);
-            const out = [];
+      const out = [];
       for (const slug of slice) out.push(await enrich(slug));
       return { manga_list: out };
+    } catch (e) {
       return { manga_list: [{ id: 'debug', title: 'ERR ' + e.message,
         cover_url: '', latest_chapter: '', rating: '-', views: '-' }] };
     }
