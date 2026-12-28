@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.1.5
+// VERSION: 1.1.6
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -51,11 +51,11 @@ async function enrich(slug) {
   const item = { id: slug, title: titleFromSlug(slug), cover_url: '',
     latest_chapter: '', rating: '-', views: '-' };
   try {
-    const html = await fetchHtml(`${BASE}/series/${slug}`);
-    const data = extractBalanced(html, 'initialManga', '{') || {};
-    if (data.title) item.title = data.title;
-    item.cover_url = data.img || data.cover || '';
-    if (data.rating) item.rating = String(data.rating);
+    const api = JSON.parse(await fetchHtml(`${BASE}/api/manga/${slug}`));
+    if (api.title) item.title = api.title;
+    item.cover_url = api.img || api.cover || '';
+    if (api.rating) item.rating = String(api.rating);
+    if (api.chapterCount) item.latest_chapter = `Ch. ${api.chapterCount}`;
   } catch (e) {}
   return item;
 }
@@ -86,39 +86,25 @@ var KonmikExtension = {
   async getDetail(id) {
     const api = JSON.parse(await fetchHtml(`${BASE}/api/manga/${id}`));
     const html = await fetchHtml(`${BASE}/series/${id}`);
-    const srcs = [...new Set(
-      (html.match(/src="([^"]+\.js[^"]*)"/g) || [])
-        .map(s => s.slice(5, -1))
-    )];
-    const hits = [];
-    await Promise.all(srcs.map(async src => {
-      try {
-        const url = src.startsWith('http') ? src : BASE + src;
-        const js = await fetchHtml(url);
-        for (const kw of ['raw.githubusercontent', 'githubSlug',
-          'initialChapters', '/api/']) {
-          let i = js.indexOf(kw);
-          let n = 0;
-          while (i !== -1 && n < 3) {
-            hits.push(kw + ' @' + src.split('/').pop() + ': ' +
-              js.slice(Math.max(0, i - 80), i + 160));
-            i = js.indexOf(kw, i + kw.length);
-            n++;
-          }
-        }
-      } catch (e) {}
+    const raw = extractBalanced(html, 'initialChapters', '[') || [];
+    const chapters = raw.map(c => ({
+      title: c.title || `Chapter ${c.num}`,
+      endpoint: `${id}/${c.slug || c.id || c.num}`,
+      date: c.date || c.created_at || c.updated_at || ''
     }));
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: 'SCRIPTS=' + srcs.length + '\n\n' +
-        (hits.join('\n\n') || 'NO HITS'),
+      description: (api.desc || '-') +
+        '\n\n[debug chapterCount=' + api.chapterCount +
+        ' initialChapters=' + raw.length +
+        ' first=' + JSON.stringify(raw[0] || {}) + ']',
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
       views: '-',
       genres: api.genres || [],
-      chapters: []
+      chapters: chapters
     };
   },
 
