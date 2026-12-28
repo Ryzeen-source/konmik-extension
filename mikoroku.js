@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.0.1
+// VERSION: 1.0.2
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -73,7 +73,7 @@ async function enrich(slug) {
 }
 
 var KonmikExtension = {
-    async getList(page = 1, query = '', filters = {}) {
+  async getList(page = 1, query = '', filters = {}) {
     const p = page || 1;
     try {
       const xml = await fetchHtml(`${BASE}/sitemap.xml`);
