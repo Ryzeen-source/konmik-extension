@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.1.6
+// VERSION: 1.2.0
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -89,16 +89,14 @@ var KonmikExtension = {
     const raw = extractBalanced(html, 'initialChapters', '[') || [];
     const chapters = raw.map(c => ({
       title: c.title || `Chapter ${c.num}`,
-      endpoint: `${id}/${c.slug || c.id || c.num}`,
-      date: c.date || c.created_at || c.updated_at || ''
+      endpoint: (c.url || `/manga/${id}/${c.num}`)
+        .replace('/manga/', '').replace(/\/$/, ''),
+      date: c.date || ''
     }));
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: (api.desc || '-') +
-        '\n\n[debug chapterCount=' + api.chapterCount +
-        ' initialChapters=' + raw.length +
-        ' first=' + JSON.stringify(raw[0] || {}) + ']',
+      description: (api.desc || '-').replace(/<[^>]+>/g, ''),
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
@@ -109,6 +107,20 @@ var KonmikExtension = {
   },
 
   async getChapterImages(endpoint) {
-    return [];
+    const html = await fetchHtml(`${BASE}/manga/${endpoint}`);
+    for (const key of ['initialImages', 'images', 'pages', 'initialPages']) {
+      const arr = extractBalanced(html, key, '[');
+      if (arr && arr.length) {
+        const urls = arr.map(x =>
+          typeof x === 'string' ? x : (x.url || x.src || x.img || ''))
+          .filter(u => u.startsWith('http'));
+        if (urls.length) return urls;
+      }
+    }
+    const clean = html.replace(/\\(["\/])/g, '$1');
+    const found = clean.match(
+      /https?:\/\/[^"'\s<>]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s<>]*)?/gi) || [];
+    return [...new Set(found)].filter(u =>
+      !u.includes('favicon') && !u.includes('/logo'));
   }
 };
