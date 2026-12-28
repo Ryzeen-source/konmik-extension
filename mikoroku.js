@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.0.8
+// VERSION: 1.0.9
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -54,18 +54,13 @@ async function enrich(slug) {
     const html = await fetchHtml(`${BASE}/series/${slug}`);
     const data = extractBalanced(html, 'initialManga', '{') || {};
     if (data.title) item.title = data.title;
-    item.cover_url = data.img || data.cover || data.thumbnail || '';
+    item.cover_url = data.img || data.cover || '';
     if (data.rating) item.rating = String(data.rating);
     const chapters = extractBalanced(html, 'initialChapters', '[') || [];
     if (chapters.length && chapters[0].num != null) {
       item.latest_chapter = `Ch. ${chapters[0].num}`;
     }
-    if (!item.cover_url) {
-      item.title = 'IMG[' + data.img + '] COVER[' + data.cover + '] ' + slug;
-    }
-  } catch (e) {
-    item.title = 'ERR ' + e.message + ' ' + item.title;
-  }
+  } catch (e) {}
   return item;
 }
 
@@ -83,12 +78,12 @@ var KonmikExtension = {
         const q = query.trim().toLowerCase().replace(/\s+/g, '-');
         slugs = slugs.filter(s => s.includes(q));
       }
-      const slice = slugs.slice((p - 1) * 24, p * 24);
-      const out = await Promise.all(slice.map(enrich));
+      const slice = slugs.slice((p - 1) * 30, p * 30);
+      const out = (await Promise.all(slice.map(enrich)))
+        .filter(x => x.cover_url);
       return { manga_list: out };
     } catch (e) {
-      return { manga_list: [{ id: 'debug', title: 'ERR ' + e.message,
-        cover_url: '', latest_chapter: '', rating: '-', views: '-' }] };
+      return { manga_list: [] };
     }
   },
 
