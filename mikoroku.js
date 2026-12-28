@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.1.2
+// VERSION: 1.1.3
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -86,27 +86,18 @@ var KonmikExtension = {
   async getDetail(id) {
     const html = await fetchHtml(`${BASE}/series/${id}`);
     const data = extractBalanced(html, 'initialManga', '{') || {};
-    const urls = [
-      `/api/series/${id}/chapters`,
-      `/api/manga/${id}/chapters`,
-      `/api/chapters?slug=${id}`,
-      `/api/series/${id}`,
-      `/api/manga/${id}`,
-      `/series/${id}/chapters`
-    ];
-    const results = await Promise.all(urls.map(async u => {
-      try {
-        const r = await fetch(BASE + u, { headers: defaultHeaders });
-        const t = await r.text();
-        return u + ' => ' + r.status + ' len' + t.length + ' ' + t.slice(0, 120);
-      } catch (e) {
-        return u + ' => ERR ' + e.message;
-      }
-    }));
+    let apiText = '';
+    try {
+      apiText = await fetchHtml(`${BASE}/api/manga/${id}`);
+    } catch (e) {
+      apiText = 'ERR ' + e.message;
+    }
+    let keys = '';
+    try { keys = Object.keys(JSON.parse(apiText)).join(','); } catch (e) {}
     return {
       title: data.title || titleFromSlug(id),
       cover_url: data.img || data.cover || '',
-      description: results.join('\n\n'),
+      description: 'KEYS=' + keys + '\n\n' + apiText.slice(0, 2500),
       author: data.author || '-',
       artist: data.artist || '-',
       rating: data.rating ? String(data.rating) : '-',
