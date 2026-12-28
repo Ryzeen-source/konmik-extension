@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.2.4
+// VERSION: 1.2.5
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -75,8 +75,7 @@ var KonmikExtension = {
         slugs = slugs.filter(s => s.includes(q));
       }
       const slice = slugs.slice((p - 1) * 30, p * 30);
-      const out = await Promise.all(slice.map(enrich));
-      return { manga_list: out };
+      return { manga_list: await Promise.all(slice.map(enrich)) };
     } catch (e) {
       return { manga_list: [] };
     }
@@ -92,30 +91,25 @@ var KonmikExtension = {
         .replace('/manga/', '').replace(/\/$/, ''),
       date: c.date || ''
     }));
-    const srcs = [...new Set(
-      (html.match(/src="([^"]+\.js[^"]*)"/g) || []).map(s => s.slice(5, -1))
-    )];
-    const domains = {};
-    let gh = '';
-    for (const src of srcs) {
-      try {
-        const js = await fetchHtml(BASE + src);
-        for (const m of js.match(/https?:\/\/[a-z0-9.-]+/gi) || []) {
-          domains[m] = (domains[m] || 0) + 1;
-        }
-        if (!gh) {
-          const i = js.indexOf('github');
-          if (i !== -1) gh = js.slice(Math.max(0, i - 60), i + 160);
-        }
-      } catch (e) {}
+    const first = chapters.length ? chapters[chapters.length - 1].endpoint : id + '/1';
+    let out = '';
+    try {
+      const r = await fetch(`${BASE}/manga/${first}`, {
+        headers: { ...defaultHeaders, 'RSC': '1',
+          'Next-Router-Prefetch': '1' }
+      });
+      const t = await r.text();
+      const imgs = t.match(/https?:\/\/[^"'\s<>\\]+\.(?:jpg|png|webp)/gi) || [];
+      out = 'RSC ' + r.status + ' len' + t.length +
+        ' imgs=' + imgs.length + '\n' + imgs.slice(0, 3).join('\n') +
+        '\n\n' + t.slice(0, 600);
+    } catch (e) {
+      out = 'ERR ' + e.message;
     }
-    const domList = Object.keys(domains)
-      .sort((a, b) => domains[b] - domains[a]).slice(0, 20)
-      .map(d => d + ' x' + domains[d]).join('\n');
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: domList + '\n\nGH: ' + gh,
+      description: out,
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
