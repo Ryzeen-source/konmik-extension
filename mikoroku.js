@@ -55,8 +55,9 @@ async function enrich(slug) {
     if (data.title) item.title = data.title;
     item.cover_url = data.img || data.cover || data.thumbnail || '';
     if (!item.cover_url) {
-      const m = html.replace(/\\\//g, '/')
-        .match(/"img"\s*:\s*"(https?:[^"]+)"/);
+      const clean = html.replace(/\\\//g, '/');
+      const m = clean.match(/property="og:image" content="([^"]+)"/) ||
+                clean.match(/"(?:img|cover|thumbnail|image|cover_url|coverUrl)"\s*:\s*"(https?:[^"]+)"/);
       if (m) item.cover_url = m[1];
     }
     if (data.rating) item.rating = String(data.rating);
