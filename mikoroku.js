@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.2.0
+// VERSION: 1.2.1
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -93,10 +93,34 @@ var KonmikExtension = {
         .replace('/manga/', '').replace(/\/$/, ''),
       date: c.date || ''
     }));
+    const first = chapters.length ? chapters[chapters.length - 1].endpoint : id + '/1';
+    const urls = [
+      `/api/manga/${first}`,
+      `/api/read/${first}`,
+      `/api/chapter/${first}`,
+      `/api/manga/${id}/chapter/1`,
+      `/api/images/${first}`
+    ];
+    const results = await Promise.all(urls.map(async u => {
+      try {
+        const r = await fetch(BASE + u, { headers: defaultHeaders });
+        const t = await r.text();
+        const isJson = t.trim().startsWith('{') || t.trim().startsWith('[');
+        return u + ' => ' + r.status + ' len' + t.length +
+          (isJson ? ' JSON ' + t.slice(0, 250) : ' HTML');
+      } catch (e) {
+        return u + ' => ERR ' + e.message;
+      }
+    }));
+    let keys = '';
+    try {
+      const chHtml = await fetchHtml(`${BASE}/manga/${first}`);
+      keys = [...new Set(chHtml.match(/initial[A-Za-z]+/g) || [])].join(',');
+    } catch (e) {}
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: (api.desc || '-').replace(/<[^>]+>/g, ''),
+      description: 'KEYS=' + keys + '\n\n' + results.join('\n\n'),
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
@@ -107,20 +131,6 @@ var KonmikExtension = {
   },
 
   async getChapterImages(endpoint) {
-    const html = await fetchHtml(`${BASE}/manga/${endpoint}`);
-    for (const key of ['initialImages', 'images', 'pages', 'initialPages']) {
-      const arr = extractBalanced(html, key, '[');
-      if (arr && arr.length) {
-        const urls = arr.map(x =>
-          typeof x === 'string' ? x : (x.url || x.src || x.img || ''))
-          .filter(u => u.startsWith('http'));
-        if (urls.length) return urls;
-      }
-    }
-    const clean = html.replace(/\\(["\/])/g, '$1');
-    const found = clean.match(
-      /https?:\/\/[^"'\s<>]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s<>]*)?/gi) || [];
-    return [...new Set(found)].filter(u =>
-      !u.includes('favicon') && !u.includes('/logo'));
+    return [];
   }
 };
