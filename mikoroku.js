@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.2.1
+// VERSION: 1.2.2
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -93,34 +93,35 @@ var KonmikExtension = {
         .replace('/manga/', '').replace(/\/$/, ''),
       date: c.date || ''
     }));
-    const first = chapters.length ? chapters[chapters.length - 1].endpoint : id + '/1';
-    const urls = [
-      `/api/manga/${first}`,
-      `/api/read/${first}`,
-      `/api/chapter/${first}`,
-      `/api/manga/${id}/chapter/1`,
-      `/api/images/${first}`
-    ];
-    const results = await Promise.all(urls.map(async u => {
+    const srcs = [...new Set(
+      (html.match(/src="([^"]+\.js[^"]*)"/g) || []).map(s => s.slice(5, -1))
+    )];
+    const domains = {};
+    const hits = [];
+    await Promise.all(srcs.map(async src => {
       try {
-        const r = await fetch(BASE + u, { headers: defaultHeaders });
-        const t = await r.text();
-        const isJson = t.trim().startsWith('{') || t.trim().startsWith('[');
-        return u + ' => ' + r.status + ' len' + t.length +
-          (isJson ? ' JSON ' + t.slice(0, 250) : ' HTML');
-      } catch (e) {
-        return u + ' => ERR ' + e.message;
-      }
+        const js = await fetchHtml(src.startsWith('http') ? src : BASE + src);
+        for (const m of js.match(/https?:\/\/[a-z0-9.-]+/gi) || []) {
+          domains[m] = (domains[m] || 0) + 1;
+        }
+        for (const kw of ['github', '/api/']) {
+          let i = js.indexOf(kw), n = 0;
+          while (i !== -1 && n < 2) {
+            hits.push(kw + ': ' + js.slice(Math.max(0, i - 60), i + 140));
+            i = js.indexOf(kw, i + kw.length);
+            n++;
+          }
+        }
+      } catch (e) {}
     }));
-    let keys = '';
-    try {
-      const chHtml = await fetchHtml(`${BASE}/manga/${first}`);
-      keys = [...new Set(chHtml.match(/initial[A-Za-z]+/g) || [])].join(',');
-    } catch (e) {}
+    const domList = Object.entries(domains)
+      .sort((a, b) => b[1] - a[1]).slice(0, 25)
+      .map(([d, n]) => d + ' x' + n).join('\n');
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: 'KEYS=' + keys + '\n\n' + results.join('\n\n'),
+      description: 'SCRIPTS=' + srcs.length + '\n' + domList +
+        '\n\n' + hits.join('\n\n'),
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
