@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.2.2
+// VERSION: 1.2.3
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -96,32 +96,10 @@ var KonmikExtension = {
     const srcs = [...new Set(
       (html.match(/src="([^"]+\.js[^"]*)"/g) || []).map(s => s.slice(5, -1))
     )];
-    const domains = {};
-    const hits = [];
-    await Promise.all(srcs.map(async src => {
-      try {
-        const js = await fetchHtml(src.startsWith('http') ? src : BASE + src);
-        for (const m of js.match(/https?:\/\/[a-z0-9.-]+/gi) || []) {
-          domains[m] = (domains[m] || 0) + 1;
-        }
-        for (const kw of ['github', '/api/']) {
-          let i = js.indexOf(kw), n = 0;
-          while (i !== -1 && n < 2) {
-            hits.push(kw + ': ' + js.slice(Math.max(0, i - 60), i + 140));
-            i = js.indexOf(kw, i + kw.length);
-            n++;
-          }
-        }
-      } catch (e) {}
-    }));
-    const domList = Object.entries(domains)
-      .sort((a, b) => b[1] - a[1]).slice(0, 25)
-      .map(([d, n]) => d + ' x' + n).join('\n');
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: 'SCRIPTS=' + srcs.length + '\n' + domList +
-        '\n\n' + hits.join('\n\n'),
+      description: 'SCRIPTS=' + srcs.length + '\n' + srcs.join('\n'),
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
