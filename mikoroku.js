@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.2.6
+// VERSION: 1.2.7
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -91,20 +91,24 @@ var KonmikExtension = {
         .replace('/manga/', '').replace(/\/$/, ''),
       date: c.date || ''
     }));
-    const first = chapters.length ? chapters[chapters.length - 1].endpoint : id + '/1';
-    const reader = await fetchHtml(`${BASE}/manga/${first}`);
     const srcs = [...new Set(
-      (reader.match(/src="([^"]+\.js[^"]*)"/g) || []).map(s => s.slice(5, -1))
-    )];
-    const seriesSrcs = [...new Set(
       (html.match(/src="([^"]+\.js[^"]*)"/g) || []).map(s => s.slice(5, -1))
     )];
-    const onlyReader = srcs.filter(s => !seriesSrcs.includes(s));
+    const lines = await Promise.all(srcs.map(async src => {
+      try {
+        const js = await fetchHtml(BASE + src);
+        const flags = ['github', 'firestore', '/api/', 'initialChapters',
+          'blogger', 'chapterImages', 'images']
+          .filter(k => js.includes(k)).join(',');
+        return src.split('/').pop() + ' len' + js.length + ' [' + flags + ']';
+      } catch (e) {
+        return src.split('/').pop() + ' ERR';
+      }
+    }));
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: 'READER=' + srcs.length + ' ONLY=' + onlyReader.length +
-        '\n' + onlyReader.join('\n'),
+      description: lines.join('\n'),
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
