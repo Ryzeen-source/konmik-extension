@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.0.9
+// VERSION: 1.1.0
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -88,9 +88,26 @@ var KonmikExtension = {
   },
 
   async getDetail(id) {
-    return { title: '', cover_url: '', description: 'Tahap 2 belum dibuat',
-      author: '-', artist: '-', rating: '-', views: '-',
-      genres: [], chapters: [] };
+    const html = await fetchHtml(`${BASE}/series/${id}`);
+    const data = extractBalanced(html, 'initialManga', '{') || {};
+    const rawChapters = extractBalanced(html, 'initialChapters', '[') || [];
+    const chapters = rawChapters.map(c => ({
+      title: c.title || `Chapter ${c.num}`,
+      endpoint: `${id}/${c.slug || c.id || c.num}`,
+      date: c.date || c.created_at || c.updated_at || ''
+    }));
+    return {
+      title: data.title || titleFromSlug(id),
+      cover_url: data.img || data.cover || '',
+      description: 'DEBUG manga=' + JSON.stringify(data).slice(0, 500) +
+        ' chapter0=' + JSON.stringify(rawChapters[0] || {}),
+      author: data.author || '-',
+      artist: data.artist || '-',
+      rating: data.rating ? String(data.rating) : '-',
+      views: data.views ? String(data.views) : '-',
+      genres: data.genres || [],
+      chapters: chapters
+    };
   },
 
   async getChapterImages(endpoint) {
