@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.0.6
+// VERSION: 1.0.7
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -55,23 +55,13 @@ async function enrich(slug) {
     const data = extractBalanced(html, 'initialManga', '{') || {};
     if (data.title) item.title = data.title;
     item.cover_url = data.img || data.cover || data.thumbnail || '';
-    if (!item.cover_url) {
-      const clean = html.replace(/\\\//g, '/');
-      const urls = [...clean.matchAll(/"(?:img|cover|thumbnail|image|cover_url|coverUrl)"\s*:\s*"(https?:[^"]+)"/g)]
-        .map(x => x[1]);
-      item.cover_url = urls.find(u => /cover|thumb|poster/i.test(u) && !/chapter|page/i.test(u)) || '';
-    }
     if (data.rating) item.rating = String(data.rating);
     const chapters = extractBalanced(html, 'initialChapters', '[') || [];
     if (chapters.length && chapters[0].num != null) {
       item.latest_chapter = `Ch. ${chapters[0].num}`;
     }
     if (!item.cover_url) {
-      item.title = 'DBG' + html.length +
-        ' M' + html.indexOf('initialManga') +
-        ' N' + html.indexOf('__NEXT_DATA__') +
-        ' I' + html.indexOf('\\"img\\"') +
-        ' ' + slug;
+      item.title = 'KEYS:' + Object.keys(data).join(',') + ' ' + slug;
     }
   } catch (e) {
     item.title = 'ERR ' + e.message + ' ' + item.title;
