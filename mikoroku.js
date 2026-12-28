@@ -9,8 +9,9 @@
 const BASE = 'https://mikoroku.top';
 const defaultHeaders = {
   'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36',
-  'Accept': 'text/html,application/xhtml+xml',
-  'Referer': `${BASE}/`
+  'Accept': 'application/json, text/plain, */*',
+  'Referer': `${BASE}/`,
+  'Origin': BASE
 };
 async function fetchHtml(url) {
   const res = await fetch(url, { headers: defaultHeaders });
