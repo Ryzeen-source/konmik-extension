@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.2.5
+// VERSION: 1.2.6
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -92,24 +92,19 @@ var KonmikExtension = {
       date: c.date || ''
     }));
     const first = chapters.length ? chapters[chapters.length - 1].endpoint : id + '/1';
-    let out = '';
-    try {
-      const r = await fetch(`${BASE}/manga/${first}`, {
-        headers: { ...defaultHeaders, 'RSC': '1',
-          'Next-Router-Prefetch': '1' }
-      });
-      const t = await r.text();
-      const imgs = t.match(/https?:\/\/[^"'\s<>\\]+\.(?:jpg|png|webp)/gi) || [];
-      out = 'RSC ' + r.status + ' len' + t.length +
-        ' imgs=' + imgs.length + '\n' + imgs.slice(0, 3).join('\n') +
-        '\n\n' + t.slice(0, 600);
-    } catch (e) {
-      out = 'ERR ' + e.message;
-    }
+    const reader = await fetchHtml(`${BASE}/manga/${first}`);
+    const srcs = [...new Set(
+      (reader.match(/src="([^"]+\.js[^"]*)"/g) || []).map(s => s.slice(5, -1))
+    )];
+    const seriesSrcs = [...new Set(
+      (html.match(/src="([^"]+\.js[^"]*)"/g) || []).map(s => s.slice(5, -1))
+    )];
+    const onlyReader = srcs.filter(s => !seriesSrcs.includes(s));
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: out,
+      description: 'READER=' + srcs.length + ' ONLY=' + onlyReader.length +
+        '\n' + onlyReader.join('\n'),
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
