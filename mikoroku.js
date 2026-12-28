@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.2.3
+// VERSION: 1.2.4
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -75,8 +75,7 @@ var KonmikExtension = {
         slugs = slugs.filter(s => s.includes(q));
       }
       const slice = slugs.slice((p - 1) * 30, p * 30);
-      const out = (await Promise.all(slice.map(enrich)))
-        .filter(x => x.cover_url);
+      const out = await Promise.all(slice.map(enrich));
       return { manga_list: out };
     } catch (e) {
       return { manga_list: [] };
@@ -96,10 +95,27 @@ var KonmikExtension = {
     const srcs = [...new Set(
       (html.match(/src="([^"]+\.js[^"]*)"/g) || []).map(s => s.slice(5, -1))
     )];
+    const domains = {};
+    let gh = '';
+    for (const src of srcs) {
+      try {
+        const js = await fetchHtml(BASE + src);
+        for (const m of js.match(/https?:\/\/[a-z0-9.-]+/gi) || []) {
+          domains[m] = (domains[m] || 0) + 1;
+        }
+        if (!gh) {
+          const i = js.indexOf('github');
+          if (i !== -1) gh = js.slice(Math.max(0, i - 60), i + 160);
+        }
+      } catch (e) {}
+    }
+    const domList = Object.keys(domains)
+      .sort((a, b) => domains[b] - domains[a]).slice(0, 20)
+      .map(d => d + ' x' + domains[d]).join('\n');
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: 'SCRIPTS=' + srcs.length + '\n' + srcs.join('\n'),
+      description: domList + '\n\nGH: ' + gh,
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
