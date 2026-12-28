@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.1.4
+// VERSION: 1.1.5
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -85,31 +85,34 @@ var KonmikExtension = {
 
   async getDetail(id) {
     const api = JSON.parse(await fetchHtml(`${BASE}/api/manga/${id}`));
-    const urls = [
-      `/api/chapters/${id}`,
-      `/api/chapter/${id}`,
-      `/api/manga/${id}/chapter`,
-      `/api/read/${id}`,
-      `/api/series/${id}/chapter`,
-      `/api/manga/${id}/chapters`
-    ];
-    const results = await Promise.all(urls.map(async u => {
+    const html = await fetchHtml(`${BASE}/series/${id}`);
+    const srcs = [...new Set(
+      (html.match(/src="([^"]+\.js[^"]*)"/g) || [])
+        .map(s => s.slice(5, -1))
+    )];
+    const hits = [];
+    await Promise.all(srcs.map(async src => {
       try {
-        const r = await fetch(BASE + u, { headers: defaultHeaders });
-        const t = await r.text();
-        const isJson = t.trim().startsWith('{') || t.trim().startsWith('[');
-        return u + ' => ' + r.status + ' len' + t.length +
-          (isJson ? ' JSON ' + t.slice(0, 200) : ' HTML');
-      } catch (e) {
-        return u + ' => ERR ' + e.message;
-      }
+        const url = src.startsWith('http') ? src : BASE + src;
+        const js = await fetchHtml(url);
+        for (const kw of ['raw.githubusercontent', 'githubSlug',
+          'initialChapters', '/api/']) {
+          let i = js.indexOf(kw);
+          let n = 0;
+          while (i !== -1 && n < 3) {
+            hits.push(kw + ' @' + src.split('/').pop() + ': ' +
+              js.slice(Math.max(0, i - 80), i + 160));
+            i = js.indexOf(kw, i + kw.length);
+            n++;
+          }
+        }
+      } catch (e) {}
     }));
     return {
       title: api.title || titleFromSlug(id),
       cover_url: api.img || api.cover || '',
-      description: 'chapterCount=' + api.chapterCount +
-        ' source=' + api.source + ' origin=' + api.origin +
-        ' githubSlug=' + api.githubSlug + '\n\n' + results.join('\n\n'),
+      description: 'SCRIPTS=' + srcs.length + '\n\n' +
+        (hits.join('\n\n') || 'NO HITS'),
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
