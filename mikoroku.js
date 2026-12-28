@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.1.3
+// VERSION: 1.1.4
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -84,25 +84,37 @@ var KonmikExtension = {
   },
 
   async getDetail(id) {
-    const html = await fetchHtml(`${BASE}/series/${id}`);
-    const data = extractBalanced(html, 'initialManga', '{') || {};
-    let apiText = '';
-    try {
-      apiText = await fetchHtml(`${BASE}/api/manga/${id}`);
-    } catch (e) {
-      apiText = 'ERR ' + e.message;
-    }
-    let keys = '';
-    try { keys = Object.keys(JSON.parse(apiText)).join(','); } catch (e) {}
+    const api = JSON.parse(await fetchHtml(`${BASE}/api/manga/${id}`));
+    const urls = [
+      `/api/chapters/${id}`,
+      `/api/chapter/${id}`,
+      `/api/manga/${id}/chapter`,
+      `/api/read/${id}`,
+      `/api/series/${id}/chapter`,
+      `/api/manga/${id}/chapters`
+    ];
+    const results = await Promise.all(urls.map(async u => {
+      try {
+        const r = await fetch(BASE + u, { headers: defaultHeaders });
+        const t = await r.text();
+        const isJson = t.trim().startsWith('{') || t.trim().startsWith('[');
+        return u + ' => ' + r.status + ' len' + t.length +
+          (isJson ? ' JSON ' + t.slice(0, 200) : ' HTML');
+      } catch (e) {
+        return u + ' => ERR ' + e.message;
+      }
+    }));
     return {
-      title: data.title || titleFromSlug(id),
-      cover_url: data.img || data.cover || '',
-      description: 'KEYS=' + keys + '\n\n' + apiText.slice(0, 2500),
-      author: data.author || '-',
-      artist: data.artist || '-',
-      rating: data.rating ? String(data.rating) : '-',
+      title: api.title || titleFromSlug(id),
+      cover_url: api.img || api.cover || '',
+      description: 'chapterCount=' + api.chapterCount +
+        ' source=' + api.source + ' origin=' + api.origin +
+        ' githubSlug=' + api.githubSlug + '\n\n' + results.join('\n\n'),
+      author: api.author || '-',
+      artist: api.artist || '-',
+      rating: api.rating ? String(api.rating) : '-',
       views: '-',
-      genres: data.genres || [],
+      genres: api.genres || [],
       chapters: []
     };
   },
