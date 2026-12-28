@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.0.3
+// VERSION: 1.0.4
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -56,8 +56,9 @@ async function enrich(slug) {
     item.cover_url = data.img || data.cover || data.thumbnail || '';
     if (!item.cover_url) {
       const clean = html.replace(/\\\//g, '/');
-      const m = clean.match(/"(?:img|cover|thumbnail|image|cover_url|coverUrl)"\s*:\s*"(https?:[^"]+)"/);
-      if (m) item.cover_url = m[1];
+      const urls = [...clean.matchAll(/"(?:img|cover|thumbnail|image|cover_url|coverUrl)"\s*:\s*"(https?:[^"]+)"/g)]
+        .map(x => x[1]);
+      item.cover_url = urls.find(u => /cover|thumb|poster/i.test(u) && !/chapter|page/i.test(u)) || '';
     }
     if (data.rating) item.rating = String(data.rating);
     const chapters = extractBalanced(html, 'initialChapters', '[') || [];
