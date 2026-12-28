@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.0.4
+// VERSION: 1.0.5
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -13,6 +13,7 @@ const defaultHeaders = {
   'Referer': `${BASE}/`,
   'Origin': BASE
 };
+let slugCache = null;
 async function fetchHtml(url) {
   const res = await fetch(url, { headers: defaultHeaders });
   if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
@@ -76,16 +77,18 @@ var KonmikExtension = {
   async getList(page = 1, query = '', filters = {}) {
     const p = page || 1;
     try {
-      const xml = await fetchHtml(`${BASE}/sitemap.xml`);
-      let slugs = [...new Set((xml.match(/\/series\/[a-z0-9-]+/gi) || [])
-        .map(s => s.replace('/series/', '')))];
+      if (!slugCache) {
+        const xml = await fetchHtml(`${BASE}/sitemap.xml`);
+        slugCache = [...new Set((xml.match(/\/series\/[a-z0-9-]+/gi) || [])
+          .map(s => s.replace('/series/', '')))];
+      }
+      let slugs = slugCache;
       if (query && query.trim()) {
         const q = query.trim().toLowerCase().replace(/\s+/g, '-');
         slugs = slugs.filter(s => s.includes(q));
       }
       const slice = slugs.slice((p - 1) * 24, p * 24);
-      const out = [];
-      for (const slug of slice) out.push(await enrich(slug));
+      const out = await Promise.all(slice.map(enrich));
       return { manga_list: out };
     } catch (e) {
       return { manga_list: [{ id: 'debug', title: 'ERR ' + e.message,
