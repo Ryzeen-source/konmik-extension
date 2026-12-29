@@ -220,7 +220,7 @@ function imagesFromHtml(html) {
 }
 
 var KonmikExtension = {
-  async getList(page = 1, query = '', filters = {}) {
+    async getList(page = 1, query = '', filters = {}) {
     const p = Math.max(1, parseInt(page, 10) || 1);
     try {
       let slugs = await getSlugs();
@@ -233,17 +233,29 @@ var KonmikExtension = {
       } else if (String(query || '').trim()) {
         slugs = []; // kata kunci tanpa huruf/angka latin
       }
-      // kumpulkan sampai 30 komik ber-cover, maksimal 4 batch per halaman
+
       const key = words.join(' ');
       let pos = pageStarts.get(`${key}|${p}`);
       if (pos === undefined) pos = (p - 1) * PER_PAGE;
+
+      const seenIds = new Set();
       const list = [];
+
       for (let n = 0; n < 4 && list.length < PER_PAGE && pos < slugs.length; n++) {
-        const batch = slugs.slice(pos, pos + PER_PAGE - list.length);
+        const needed = PER_PAGE - list.length;
+        const batch = slugs.slice(pos, pos + needed);
         pos += batch.length;
+
         const items = await mapLimit(batch, CONCURRENCY, enrich);
-        list.push(...items.filter(m => m.cover_url));
+        for (const m of items) {
+          if (!m || !m.cover_url || !String(m.cover_url).trim()) continue;
+          if (seenIds.has(m.id)) continue;
+          seenIds.add(m.id);
+          list.push(m);
+          if (list.length >= PER_PAGE) break;
+        }
       }
+
       pageStarts.set(`${key}|${p + 1}`, pos);
       return { manga_list: list };
     } catch (e) {
@@ -279,23 +291,83 @@ var KonmikExtension = {
   },
 
   async getChapterImages(endpoint) {
-    const [slug, num] = endpoint.split('/');
-    let seriesHtml = '';
-    try { seriesHtml = await fetchHtml(`${BASE}/series/${slug}`); } catch (e) {}
-    const raw = extractBalanced(seriesHtml, 'initialChapters', '[') || [];
-    const ch = raw.find(c => String(c.num) === String(num)) || {};
+    const cleanEndpoint = String(endpoint || '').replace(/^\/+|\/+$/g, '');
+    const parts = cleanEndpoint.split('/');
+    const slug = parts[0] || '';
+    const num = parts.slice(1).join('/');
+    if (!slug) return [];
 
-    let images = imageList(ch.images || ch.pages);
+    // 1. Cek data chapter dari series HTML / API bila ada
+    let seriesHtml = '';
+    let apiData = null;
+    const [htmlRes, apiRes] = await Promise.allSettled([
+      fetchHtml(`${BASE}/series/${slug}`),
+      getManga(slug)
+    ]);
+    if (htmlRes.status === 'fulfilled') seriesHtml = htmlRes.value || '';
+    if (apiRes.status === 'fulfilled') apiData = apiRes.value || null;
+
+    const rawChapters = [
+      ...(extractBalanced(seriesHtml, 'initialChapters', '[') || []),
+      ...(apiData && Array.isArray(apiData.chapters) ? apiData.chapters : [])
+    ];
+
+    const matchChapter = ch => {
+      if (!ch || !num) return false;
+      const chNum = ch.num !== undefined && ch.num !== null ? String(ch.num) : '';
+      const chUrlTail = ch.url ? String(ch.url).replace(/\/+$/, '').split('/').pop() : '';
+      return chNum === num || chUrlTail === num;
+    };
+    const ch = rawChapters.find(matchChapter) || {};
+
+    let images = imageList(ch.images || ch.pages || ch.panel_urls || ch.panels);
     if (images.length) return images;
 
-    const urls = [ch.url, `/manga/${slug}/${num}`, `/series/${slug}/${num}`]
-      .filter(Boolean).map(absUrl);
-    for (const url of [...new Set(urls)]) {
+    // 2. Coba endpoint API chapter umum (jika situs menyediakannya)
+    if (num) {
+      const apiCandidates = [
+        `${BASE}/api/manga/${slug}/${num}`,
+        `${BASE}/api/chapter/${slug}/${num}`,
+        `${BASE}/api/chapters/${slug}/${num}`
+      ];
+      for (const apiUrl of apiCandidates) {
+        try {
+          const text = await fetchHtml(apiUrl);
+          const json = JSON.parse(text);
+          const payload = (json && (json.data || json.chapter)) || json;
+          const found = imageList(
+            payload && (payload.images || payload.pages || payload.panels || payload.chapterImages)
+          );
+          if (found.length) return found;
+        } catch (e) {}
+      }
+    }
+
+    // 3. Scrape halaman reader (prioritaskan URL chapter asli jika ada)
+    const candidateUrls = [
+      ch.url,
+      num ? `/series/${slug}/${num}` : '',
+      num ? `/manga/${slug}/${num}` : '',
+      num ? `/read/${slug}/${num}` : '',
+      num ? `/chapter/${slug}-${num}` : ''
+    ].filter(Boolean).map(absUrl);
+
+    for (const url of [...new Set(candidateUrls)]) {
       try {
-        images = imagesFromHtml(await fetchHtml(url));
+        const html = await fetchHtml(url);
+        images = imagesFromHtml(html);
         if (images.length) return images;
+
+        // Cadangan tambahan: tangkap URL gambar panel yang tersembunyi di script/JSON string
+        const escapedMatches = [...html.matchAll(/https?:\\?\/\\?\/[^"'\\\s<>]+\.(?:jpe?g|png|webp|avif)(?:\?[^"'\\\s<>]*)?/gi)]
+          .map(m => m[0].replace(/\\\//g, '/'))
+          .filter(u => !/logo|icon|avatar|favicon|banner|\/ads?\/|mikoroku\.png/i.test(u));
+        const fallback = imageList(escapedMatches);
+        if (fallback.length) return fallback;
       } catch (e) {}
     }
-    return ch.thumbnail ? [absUrl(ch.thumbnail)] : [];
+
+    // 4. Fallback terakhir jika semua gagal
+    if (ch.thumbnail) return [absUrl(ch.thumbnail)];
+    return [];
   }
-};
