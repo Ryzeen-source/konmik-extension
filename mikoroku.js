@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.3.0
+// VERSION: 1.3.1
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -53,9 +53,10 @@ async function enrich(slug) {
   try {
     const api = JSON.parse(await fetchHtml(`${BASE}/api/manga/${slug}`));
     if (api.title) item.title = api.title;
-    item.cover_url = api.img || api.cover || '';
+    item.cover_url = api.cover || api.img || '';
     if (api.rating) item.rating = String(api.rating);
-    if (api.chapterCount) item.latest_chapter = `Ch. ${api.chapterCount}`;
+    if (api.lastChapter) item.latest_chapter = `Ch. ${api.lastChapter}`;
+    else if (api.chapterCount) item.latest_chapter = `Ch. ${api.chapterCount}`;
   } catch (e) {}
   return item;
 }
@@ -91,14 +92,14 @@ var KonmikExtension = {
         .replace('/manga/', '').replace(/\/$/, ''),
       date: c.date || ''
     }));
-    const info = ['source', 'origin', 'githubSlug', 'lastChapter',
-      'chapterCount', 'managedByAdmin', 'cover', 'img']
-      .map(k => k + '=' + JSON.stringify(api[k])).join('\n');
     return {
       title: api.title || titleFromSlug(id),
-      cover_url: api.img || api.cover || '',
-      description: info + '\n\nCH0=' + JSON.stringify(raw[0] || {}) +
-        '\nCHLAST=' + JSON.stringify(raw[raw.length - 1] || {}),
+      cover_url: api.cover || api.img || '',
+      description: (api.desc || '-')
+        .replace(/<\/p>/gi, '\n\n')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .trim(),
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
@@ -109,6 +110,11 @@ var KonmikExtension = {
   },
 
   async getChapterImages(endpoint) {
-    return [];
+    const slug = endpoint.split('/')[0];
+    const num = endpoint.split('/')[1];
+    const html = await fetchHtml(`${BASE}/series/${slug}`);
+    const raw = extractBalanced(html, 'initialChapters', '[') || [];
+    const ch = raw.find(c => String(c.num) === String(num));
+    return ch && ch.thumbnail ? [ch.thumbnail] : [];
   }
 };
