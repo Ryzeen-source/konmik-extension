@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.5.0
+// VERSION: 1.5.1
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -122,6 +122,7 @@ async function getManga(slug) {
   if (hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
   const json = JSON.parse(await fetchHtml(`${BASE}/api/manga/${slug}`));
   const data = (json && (json.data || json.manga)) || json; // kalau dibungkus
+  if (!data || data.error) throw new Error((data && data.error) || 'Data kosong'); // jangan di-cache
   mangaCache.set(slug, { data, at: Date.now() });
   return data;
 }
@@ -231,7 +232,8 @@ var KonmikExtension = {
     return {
       title: decodeEntities(api.title || titleFromSlug(id)),
       cover_url: validCover(pick(api, COVER_KEYS)) || page.cover,
-      description: validDesc(pick(api, DESC_KEYS)) || page.desc || '-',
+      description: validDesc(pick(api, DESC_KEYS)) || page.desc
+        || (apiRes.status === 'rejected' ? 'Info seri ini sedang tidak tersedia di MikoRoku. Coba lagi nanti.' : '-'),
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
