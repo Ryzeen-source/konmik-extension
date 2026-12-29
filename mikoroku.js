@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.4.0
+// VERSION: 1.5.0
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -81,10 +81,47 @@ function absUrl(u) {
   if (u.startsWith('//')) return `https:${u}`;
   return u.startsWith('/') ? BASE + u : u;
 }
+function pick(obj, keys) {
+  for (const k of keys) {
+    let v = obj && obj[k];
+    if (v && typeof v === 'object') v = v.url || v.src;
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return '';
+}
+const COVER_KEYS = ['cover', 'img', 'cover_url', 'coverUrl', 'image', 'thumbnail', 'thumb', 'poster'];
+const DESC_KEYS = ['desc', 'description', 'synopsis', 'sinopsis', 'summary'];
+// gambar/teks bawaan situs, bukan milik seri
+function validCover(u) {
+  return u && !/mikoroku\.png|MIKOROKU|placeholder/i.test(u) ? absUrl(decodeEntities(u)) : '';
+}
+function validDesc(d) {
+  const t = cleanText(d);
+  return t && t !== '-' && !/^(Mikoroku - )?Platform baca manga/i.test(t) ? t : '';
+}
+function metaContent(html, name) {
+  for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+    const key = tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i);
+    if (!key || key[1].toLowerCase() !== name) continue;
+    const val = tag.match(/content\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    if (val) return val[1] || val[2] || '';
+  }
+  return '';
+}
+function pageInfo(html) {
+  const data = extractBalanced(html, 'initialManga', '{') || extractBalanced(html, 'initialSeries', '{') || {};
+  return {
+    cover: validCover(pick(data, COVER_KEYS)) || validCover(metaContent(html, 'og:image'))
+      || validCover(metaContent(html, 'twitter:image')),
+    desc: validDesc(pick(data, DESC_KEYS)) || validDesc(metaContent(html, 'og:description'))
+      || validDesc(metaContent(html, 'description'))
+  };
+}
 async function getManga(slug) {
   const hit = mangaCache.get(slug);
   if (hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
-  const data = JSON.parse(await fetchHtml(`${BASE}/api/manga/${slug}`));
+  const json = JSON.parse(await fetchHtml(`${BASE}/api/manga/${slug}`));
+  const data = (json && (json.data || json.manga)) || json; // kalau dibungkus
   mangaCache.set(slug, { data, at: Date.now() });
   return data;
 }
@@ -125,11 +162,16 @@ async function enrich(slug) {
   try {
     const api = await getManga(slug);
     if (api.title) item.title = decodeEntities(api.title);
-    item.cover_url = absUrl(api.cover || api.img);
+    item.cover_url = validCover(pick(api, COVER_KEYS));
     if (api.rating) item.rating = String(api.rating);
     const last = api.lastChapter || api.chapterCount;
     if (last) item.latest_chapter = `Ch. ${last}`;
   } catch (e) {}
+  if (!item.cover_url) {
+    try {
+      item.cover_url = pageInfo(await fetchHtml(`${BASE}/series/${slug}`)).cover;
+    } catch (e) {}
+  }
   return item;
 }
 function normalizeChapters(id, raw) {
@@ -184,11 +226,12 @@ var KonmikExtension = {
     const html = htmlRes.value || '';
     let raw = extractBalanced(html, 'initialChapters', '[') || [];
     if (!raw.length && Array.isArray(api.chapters)) raw = api.chapters;
+    const page = pageInfo(html);
     const genres = Array.isArray(api.genres) ? api.genres : String(api.genres || '').split(',');
     return {
       title: decodeEntities(api.title || titleFromSlug(id)),
-      cover_url: absUrl(api.cover || api.img),
-      description: cleanText(api.desc) || '-',
+      cover_url: validCover(pick(api, COVER_KEYS)) || page.cover,
+      description: validDesc(pick(api, DESC_KEYS)) || page.desc || '-',
       author: api.author || '-',
       artist: api.artist || '-',
       rating: api.rating ? String(api.rating) : '-',
