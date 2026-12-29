@@ -1,7 +1,7 @@
 // ID: ext_mikoroku5
 // NAME: MikoRoku5
 // TYPE: comic
-// VERSION: 1.5.1
+// VERSION: 1.6.0
 // COLOR: #7C3AED
 // ICON: https://www.google.com/s2/favicons?domain=mikoroku.top&sz=64
 // REFERER: https://mikoroku.top/
@@ -19,6 +19,7 @@ const defaultHeaders = {
 let slugCache = null;
 let slugCacheAt = 0;
 const mangaCache = new Map();
+const pageStarts = new Map(); // "query|halaman" -> posisi awal di daftar slug
 
 async function fetchHtml(url, retry = 1) {
   try {
@@ -195,6 +196,29 @@ function normalizeChapters(id, raw) {
     .map(e => e[1]);
 }
 
+function imageList(arr) {
+  if (!Array.isArray(arr)) return [];
+  const urls = arr
+    .map(x => typeof x === 'string' ? x : pick(x, ['url', 'src', 'image', 'img']))
+    .filter(u => /^(https?:)?\/\/|^\//.test(u))
+    .map(u => absUrl(decodeEntities(u)));
+  return [...new Set(urls)];
+}
+function imagesFromHtml(html) {
+  for (const key of ['initialImages', 'chapterImages', 'images', 'pages']) {
+    const found = imageList(extractBalanced(html, key, '['));
+    if (found.length) return found;
+  }
+  // cadangan: tag <img>, buang logo/ikon/iklan
+  const tags = (html.match(/<img\b[^>]*>/gi) || []).map(tag => {
+    const m = tag.match(/\sdata-(?:src|lazy-src)\s*=\s*["']([^"']+)["']/i)
+      || tag.match(/\ssrc\s*=\s*["']([^"']+)["']/i);
+    return m ? m[1] : '';
+  });
+  return imageList(tags.filter(u => /\.(jpe?g|png|webp|avif)(\?|$)/i.test(u)
+    && !/logo|icon|avatar|favicon|banner|\/ads?\/|mikoroku\.png/i.test(u)));
+}
+
 var KonmikExtension = {
   async getList(page = 1, query = '', filters = {}) {
     const p = Math.max(1, parseInt(page, 10) || 1);
@@ -209,8 +233,19 @@ var KonmikExtension = {
       } else if (String(query || '').trim()) {
         slugs = []; // kata kunci tanpa huruf/angka latin
       }
-      const slice = slugs.slice((p - 1) * PER_PAGE, p * PER_PAGE);
-      return { manga_list: await mapLimit(slice, CONCURRENCY, enrich) };
+      // kumpulkan sampai 30 komik ber-cover, maksimal 4 batch per halaman
+      const key = words.join(' ');
+      let pos = pageStarts.get(`${key}|${p}`);
+      if (pos === undefined) pos = (p - 1) * PER_PAGE;
+      const list = [];
+      for (let n = 0; n < 4 && list.length < PER_PAGE && pos < slugs.length; n++) {
+        const batch = slugs.slice(pos, pos + PER_PAGE - list.length);
+        pos += batch.length;
+        const items = await mapLimit(batch, CONCURRENCY, enrich);
+        list.push(...items.filter(m => m.cover_url));
+      }
+      pageStarts.set(`${key}|${p + 1}`, pos);
+      return { manga_list: list };
     } catch (e) {
       console.log('getList error:', e.message);
       return { manga_list: [] };
@@ -245,9 +280,22 @@ var KonmikExtension = {
 
   async getChapterImages(endpoint) {
     const [slug, num] = endpoint.split('/');
-    const html = await fetchHtml(`${BASE}/series/${slug}`);
-    const raw = extractBalanced(html, 'initialChapters', '[') || [];
-    const ch = raw.find(c => String(c.num) === String(num));
-    return ch && ch.thumbnail ? [ch.thumbnail] : [];
+    let seriesHtml = '';
+    try { seriesHtml = await fetchHtml(`${BASE}/series/${slug}`); } catch (e) {}
+    const raw = extractBalanced(seriesHtml, 'initialChapters', '[') || [];
+    const ch = raw.find(c => String(c.num) === String(num)) || {};
+
+    let images = imageList(ch.images || ch.pages);
+    if (images.length) return images;
+
+    const urls = [ch.url, `/manga/${slug}/${num}`, `/series/${slug}/${num}`]
+      .filter(Boolean).map(absUrl);
+    for (const url of [...new Set(urls)]) {
+      try {
+        images = imagesFromHtml(await fetchHtml(url));
+        if (images.length) return images;
+      } catch (e) {}
+    }
+    return ch.thumbnail ? [absUrl(ch.thumbnail)] : [];
   }
 };
